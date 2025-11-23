@@ -1,0 +1,84 @@
+{{FrontSide}}
+
+<hr id="answer">
+    <div class="explanations" id="explanationsContainer">
+        <!-- Explanations will be dynamically inserted here in the same order as front -->
+    </div>
+</div>
+
+<script>
+(function() {
+    function normalizeAnswer(value) {
+        const match = (value || '').toUpperCase().match(/[A-D]/);
+        return match ? match[0] : '';
+    }
+    
+    function cleanExplanationText(text) {
+        // Remove "Answer (X) is correct/incorrect ." prefix
+        // Pattern matches: "Answer (A/B/C/D) is correct/incorrect ." or "Answer (A/B/C/D) is correct/incorrect."
+        return text.replace(/^Answer\s*\([A-D]\)\s*is\s*(correct|incorrect)\s*\.?\s*/i, '');
+    }
+
+    const correctAnswer = normalizeAnswer("{{Answer Letter}}");
+
+    // Get all explanations
+    var allExplanations = [
+        { letter: 'A', optionText: "{{Option A}}", explanationText: "{{Explanation A}}" },
+        { letter: 'B', optionText: "{{Option B}}", explanationText: "{{Explanation B}}" },
+        { letter: 'C', optionText: "{{Option C}}", explanationText: "{{Explanation C}}" },
+        { letter: 'D', optionText: "{{Option D}}", explanationText: "{{Explanation D}}" }
+    ];
+
+    // Get the card ID from front side
+    const cardId = "{{Question Source}}";
+    
+    // Use the shuffle order from the front side
+    var shuffledExplanations = [];
+    if (typeof window !== 'undefined' && window.ankiShuffleOrder && window.ankiShuffleOrder.cardId === cardId) {
+        // Reorder explanations to match front side using the stored order
+        window.ankiShuffleOrder.order.forEach(function(letter) {
+            var explanation = allExplanations.find(function(exp) { return exp.letter === letter; });
+            if (explanation) {
+                shuffledExplanations.push(explanation);
+            }
+        });
+    } else {
+        // Fallback if shuffle order not found
+        shuffledExplanations = allExplanations;
+    }
+
+    // Create and insert shuffled explanation elements
+    var explanationsContainer = document.getElementById('explanationsContainer');
+    var displayLetters = ['A', 'B', 'C', 'D'];
+    
+    shuffledExplanations.forEach(function(explanation, index) {
+        var displayLetter = displayLetters[index];
+        var explanationDiv = document.createElement('div');
+        explanationDiv.className = 'explanation-item';
+        explanationDiv.setAttribute('data-option', explanation.letter); // Original letter
+        
+        var cleanedExplanation = cleanExplanationText(explanation.explanationText);
+        
+        explanationDiv.innerHTML = 
+            '<div class="explanation-header">' + displayLetter + ') ' + explanation.optionText + '</div>' +
+            '<div class="explanation-text">' + cleanedExplanation + '</div>';
+        
+        explanationsContainer.appendChild(explanationDiv);
+    });
+
+    if (!correctAnswer) {
+        return;
+    }
+
+    const explanationItems = document.querySelectorAll('.explanation-item[data-option]');
+    explanationItems.forEach(function(item) {
+        const itemOption = normalizeAnswer(item.dataset.option);
+        
+        if (itemOption === correctAnswer) {
+            item.classList.add('correct-explanation');
+        } else {
+            item.classList.add('incorrect-explanation');
+        }
+    });
+})();
+</script>

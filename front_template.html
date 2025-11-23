@@ -1,0 +1,250 @@
+<div class="card">
+    <div class="question-header">
+        <div class="question-meta">
+            <span class="question-source">{{Question Source}}</span>
+        </div>
+        <div class="question-title">{{Question Text}}</div>
+    </div>
+    
+    <div class="options" id="optionsContainer">
+        <!-- Options will be dynamically inserted here in randomized order -->
+    </div>
+    
+    <button id="checkAnswer" class="check-btn">Check Answer</button>
+    <div id="feedback" class="feedback" style="display:none;"></div>
+</div>
+
+<script>
+(function() {
+    function normalizeAnswer(value) {
+        const match = (value || '').toUpperCase().match(/[A-D]/);
+        return match ? match[0] : '';
+    }
+
+    // Fisher-Yates shuffle
+    function shuffle(array) {
+        var currentIndex = array.length, temporaryValue, randomIndex;
+        
+        while (0 !== currentIndex) {
+            randomIndex = Math.floor(Math.random() * currentIndex);
+            currentIndex -= 1;
+            
+            temporaryValue = array[currentIndex];
+            array[currentIndex] = array[randomIndex];
+            array[randomIndex] = temporaryValue;
+        }
+        
+        return array;
+    }
+
+    const correctAnswer = normalizeAnswer("{{Answer Letter}}");
+    const cardId = "{{Question Source}}";
+
+    function buildAnswerDisplay(options, answerLetter) {
+        const match = options.find(function(opt) {
+            return normalizeAnswer(opt.dataset.option) === answerLetter;
+        });
+
+        if (!match) {
+            return answerLetter;
+        }
+
+        const displayLetter = match.getAttribute('data-display') || answerLetter;
+        const optionText = match.querySelector('.option-text');
+        const optionHtml = optionText ? optionText.innerHTML.trim() : '';
+
+        if (optionHtml && displayLetter) {
+            return '<span class="option-letter">' + displayLetter + ')</span> ' + optionHtml;
+        }
+
+        return displayLetter || answerLetter;
+    }
+
+    // Define all options with their original letters and texts
+    var allOptions = [
+        { letter: 'A', text: "{{Option A}}" },
+        { letter: 'B', text: "{{Option B}}" },
+        { letter: 'C', text: "{{Option C}}" },
+        { letter: 'D', text: "{{Option D}}" }
+    ];
+
+    // Check if we already have a shuffle order for this card instance
+    var shuffleKey = 'shuffleOrder_' + cardId + '_' + Date.now();
+    var shuffledOptions;
+    
+    if (typeof window !== 'undefined' && window.ankiShuffleOrder && window.ankiShuffleOrder.cardId === cardId) {
+        // Use existing shuffle order if available for this card
+        var existingOrder = window.ankiShuffleOrder.order;
+        shuffledOptions = existingOrder.map(function(letter) {
+            return allOptions.find(function(opt) { return opt.letter === letter; });
+        }).filter(Boolean);
+    } else {
+        // Create new shuffle order for this review
+        shuffledOptions = shuffle(allOptions.slice());
+        
+        // Store shuffle order with card ID to prevent overwriting
+        if (typeof window !== 'undefined') {
+            window.ankiShuffleOrder = {
+                cardId: cardId,
+                order: shuffledOptions.map(function(opt) { return opt.letter; })
+            };
+        }
+    }
+
+    // Create and insert shuffled option elements
+    var optionsContainer = document.getElementById('optionsContainer');
+    var displayLetters = ['A', 'B', 'C', 'D'];
+    
+    shuffledOptions.forEach(function(option, index) {
+        var displayLetter = displayLetters[index];
+        var optionDiv = document.createElement('div');
+        optionDiv.className = 'option';
+        optionDiv.setAttribute('data-option', option.letter); // Original letter
+        optionDiv.setAttribute('data-display', displayLetter); // Display letter
+        
+        optionDiv.innerHTML = 
+            '<input type="radio" name="answer" id="opt' + displayLetter + '" value="' + option.letter + '">' +
+            '<label class="option-label" for="opt' + displayLetter + '">' +
+            '<span class="option-letter">' + displayLetter + ')</span> ' +
+            '<span class="option-text">' + option.text + '</span>' +
+            '</label>';
+        
+        optionsContainer.appendChild(optionDiv);
+    });
+
+    const checkBtn = document.getElementById('checkAnswer');
+    const feedback = document.getElementById('feedback');
+    const optionElements = Array.from(document.querySelectorAll('.option[data-option]'));
+    const inputs = Array.from(document.querySelectorAll('input[name="answer"]'));
+    
+    // Restore state if coming from back side (preserves coloring when showing answer)
+    // Only restore if it's the same card
+    if (typeof window !== 'undefined' && window.ankiQuestionState &&
+        window.ankiQuestionState.checked && window.ankiQuestionState.cardId === cardId) {
+        const state = window.ankiQuestionState;
+
+        // Restore option styling
+        optionElements.forEach(function(opt) {
+            const optLetter = normalizeAnswer(opt.dataset.option);
+            const radio = opt.querySelector('input[type="radio"]');
+
+            if (radio) {
+                radio.disabled = true;
+                if (optLetter === state.userAnswer) {
+                    radio.checked = true;
+                }
+            }
+
+            if (optLetter === state.correctAnswer) {
+                opt.classList.add('correct');
+            } else if (optLetter === state.userAnswer) {
+                opt.classList.add('incorrect');
+            }
+            opt.dataset.locked = 'true';
+        });
+
+        const answerDisplay = buildAnswerDisplay(optionElements, state.correctAnswer);
+        if (state.userAnswer === state.correctAnswer) {
+            feedback.innerHTML = '<div class="feedback-correct">Correct!</div>';
+            feedback.className = 'feedback feedback-correct-box';
+        } else {
+            feedback.innerHTML = '<div class="feedback-incorrect">Incorrect. The correct answer is ' + answerDisplay + '.</div>';
+            feedback.className = 'feedback feedback-incorrect-box';
+        }
+        feedback.style.display = 'block';
+
+        // Disable button
+        checkBtn.disabled = true;
+        checkBtn.textContent = 'Show Answer';
+    }
+
+    optionElements.forEach(function(option) {
+        if (option.dataset.listenerAttached === 'true') {
+            return;
+        }
+        option.dataset.listenerAttached = 'true';
+        option.addEventListener('click', function(event) {
+            if (option.dataset.locked === 'true') {
+                return;
+            }
+            const radio = option.querySelector('input[type="radio"]');
+            if (!radio || radio.disabled || event.target === radio) {
+                return;
+            }
+            radio.checked = true;
+            radio.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+
+    inputs.forEach(function(input) {
+        if (input.dataset.listenerAttached === 'true') {
+            return;
+        }
+        input.dataset.listenerAttached = 'true';
+        input.addEventListener('change', function() {
+            optionElements.forEach(function(opt) {
+                const radio = opt.querySelector('input[type="radio"]');
+                opt.classList.toggle('selected', radio ? radio.checked : false);
+            });
+        });
+    });
+
+    if (checkBtn && !checkBtn.dataset.initialized) {
+        checkBtn.dataset.initialized = 'true';
+
+        checkBtn.addEventListener('click', function() {
+            const selectedInput = inputs.find(function(input) { return input.checked; });
+
+            if (!selectedInput) {
+                alert('Please select an answer');
+                return;
+            }
+
+            const userAnswer = normalizeAnswer(selectedInput.value);
+
+            optionElements.forEach(function(opt) {
+                opt.classList.remove('correct', 'incorrect', 'selected');
+            });
+
+            optionElements.forEach(function(opt) {
+                const optLetter = normalizeAnswer(opt.dataset.option);
+                const radio = opt.querySelector('input[type="radio"]');
+                if (radio) {
+                    radio.disabled = true;
+                }
+                if (optLetter === correctAnswer) {
+                    opt.classList.add('correct');
+                } else if (optLetter === userAnswer) {
+                    opt.classList.add('incorrect');
+                }
+                opt.dataset.locked = 'true';
+            });
+
+            const answerDisplay = buildAnswerDisplay(optionElements, correctAnswer);
+
+            if (userAnswer === correctAnswer) {
+                feedback.innerHTML = '<div class="feedback-correct">Correct!</div>';
+                feedback.className = 'feedback feedback-correct-box';
+            } else {
+                feedback.innerHTML = '<div class="feedback-incorrect">Incorrect. The correct answer is ' + answerDisplay + '.</div>';
+                feedback.className = 'feedback feedback-incorrect-box';
+            }
+            feedback.style.display = 'block';
+            
+            // Store the state for back side to preserve coloring
+            // Include cardId to ensure state only applies to this specific card
+            if (typeof window !== 'undefined') {
+                window.ankiQuestionState = {
+                    cardId: cardId,
+                    userAnswer: userAnswer,
+                    correctAnswer: correctAnswer,
+                    checked: true
+                };
+            }
+
+            checkBtn.disabled = true;
+            checkBtn.textContent = 'Show Answer';
+        });
+    }
+})();
+</script>
